@@ -111,6 +111,18 @@ jobs:
           echo "::add-mask::$pw"
           echo "LAB_PASSWORD=$pw" >> "$GITHUB_ENV"
 
+      # Before the servers: the FreeBSD VM forwards its sshd only on addresses
+      # the runner has when the VM starts.
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:lab-target
+          hostname: lab-${{ matrix.target }}
+          use-cache: "false"
+          ping: 100.115.68.54
+
       - name: Windows SSH server
         if: matrix.family == 'windows'
         shell: pwsh
@@ -133,16 +145,6 @@ jobs:
           nat: |
             "2222": "22"
           run: sh scripts/freebsd-target.sh
-
-      - name: Join the tailnet
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:lab-target
-          hostname: lab-${{ matrix.target }}
-          use-cache: "false"
-          ping: 100.115.68.54
 
       - name: Register and wait (Windows)
         if: matrix.family == 'windows'
