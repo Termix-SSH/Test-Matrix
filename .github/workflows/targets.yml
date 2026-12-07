@@ -1,0 +1,157 @@
+name: Targets
+
+# Short lived SSH targets for the Termix Lab. Each job starts an SSH server,
+# adds a test user with password and key login and a known file tree, joins
+# the tailnet as an ephemeral tag:lab-target node, registers with the Lab on
+# argus and waits until the Lab says it is done (at most 90 minutes).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Lab run id
+        required: true
+        type: string
+      token:
+        description: Per run token the Lab checks on every call
+        required: true
+        type: string
+      targets:
+        description: Comma separated targets, or all
+        required: false
+        default: all
+        type: string
+      lab_key:
+        description: Lab SSH public key (ssh-ed25519)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: targets-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+env:
+  LAB_URL: http://100.115.68.54:2001
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check inputs and pick targets
+        id: plan
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          TOKEN: ${{ inputs.token }}
+          TARGETS: ${{ inputs.targets }}
+          LAB_KEY: ${{ inputs.lab_key }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[A-Za-z0-9-]{1,80}$ ]] || { echo "::error::bad run_id"; exit 1; }
+          [[ "$TOKEN" =~ ^[A-Za-z0-9]{32,128}$ ]] || { echo "::error::bad token"; exit 1; }
+          [[ "$LAB_KEY" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+={0,3}(\ [A-Za-z0-9@._-]+)?$ ]] || { echo "::error::bad lab_key"; exit 1; }
+          all='[
+            {"target":"windows-pwsh","runner":"windows-2025","family":"windows","shell":"powershell"},
+            {"target":"windows-cmd","runner":"windows-2025","family":"windows","shell":"cmd"},
+            {"target":"windows-arm","runner":"windows-11-arm","family":"windows","shell":"powershell"},
+            {"target":"macos-arm","runner":"macos-latest","family":"macos","shell":"zsh"},
+            {"target":"macos-intel","runner":"macos-26-intel","family":"macos","shell":"zsh"},
+            {"target":"linux-arm","runner":"ubuntu-24.04-arm","family":"linux","shell":"bash"},
+            {"target":"freebsd","runner":"ubuntu-24.04","family":"freebsd","shell":"sh"}
+          ]'
+          if [ "$TARGETS" = "all" ] || [ -z "$TARGETS" ]; then
+            picked=$(jq -c . <<<"$all")
+          else
+            [[ "$TARGETS" =~ ^[a-z0-9,-]{1,200}$ ]] || { echo "::error::bad targets"; exit 1; }
+            picked=$(jq -c --arg t "$TARGETS" '($t | split(",")) as $want | map(select(.target as $n | $want | index($n)))' <<<"$all")
+          fi
+          [ "$(jq length <<<"$picked")" -gt 0 ] || { echo "::error::no known target in $TARGETS"; exit 1; }
+          echo "matrix={\"include\":$picked}" >> "$GITHUB_OUTPUT"
+
+  target:
+    name: ${{ matrix.target }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    environment: lab-targets
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      TARGET_SHELL: ${{ matrix.shell }}
+      LAB_RUN: ${{ inputs.run_id }}
+      LAB_TOKEN: ${{ inputs.token }}
+      LAB_KEY: ${{ inputs.lab_key }}
+    steps:
+      - name: Check the Tailscale secrets
+        env:
+          TS_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+        shell: bash
+        run: |
+          if [ -z "$TS_ID" ] || [ -z "$TS_SECRET" ]; then
+            echo "::error::TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET are missing from the lab-targets environment. Create a Tailscale OAuth client (Auth Keys write, Devices Core write, tag tag:lab-target) and set both secrets in Test-Matrix environment lab-targets."
+            exit 1
+          fi
+          echo "::add-mask::$LAB_TOKEN"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make a password
+        shell: bash
+        run: |
+          pw="Lab$(openssl rand -hex 12)x9"
+          echo "::add-mask::$pw"
+          echo "LAB_PASSWORD=$pw" >> "$GITHUB_ENV"
+
+      - name: Windows SSH server
+        if: matrix.family == 'windows'
+        shell: pwsh
+        run: ./scripts/windows-target.ps1 -Shell $env:TARGET_SHELL
+
+      - name: Linux or macOS SSH server
+        if: matrix.family == 'linux' || matrix.family == 'macos'
+        shell: bash
+        run: bash scripts/unix-target.sh
+
+      - name: FreeBSD VM
+        if: matrix.family == 'freebsd'
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: "15.1"
+          sync: rsync
+          copyback: false
+          mem: 4096
+          envs: "LAB_KEY LAB_PASSWORD TARGET"
+          nat: |
+            "2222": "22"
+          run: sh scripts/freebsd-target.sh
+
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:lab-target
+          hostname: lab-${{ matrix.target }}
+          use-cache: "false"
+          ping: 100.115.68.54
+
+      - name: Register and wait (Windows)
+        if: matrix.family == 'windows'
+        shell: pwsh
+        run: ./scripts/register.ps1
+
+      - name: Register and wait
+        if: matrix.family != 'windows'
+        shell: bash
+        env:
+          TARGET_PORT: ${{ matrix.family == 'freebsd' && '2222' || '22' }}
+        run: bash scripts/register.sh
