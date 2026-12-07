@@ -18,7 +18,7 @@ The Termix Lab on argus starts these workflows. Nothing here runs on push.
 | linux-arm | ubuntu-24.04-arm | bash |
 | freebsd | FreeBSD 15.1 VM on ubuntu-24.04 | sh, sshd on port 2222 |
 
-Each job starts sshd, adds `labuser` with a random password and the Lab's public key, writes a known file tree (`~/fixture` or `C:\fixture`, `marker.txt` says `lab-fixture <target>`), joins the tailnet as an ephemeral `tag:lab-target` node, registers with the Lab on `100.115.68.54:2001` and waits until the Lab says done, at most 90 minutes.
+Each job starts sshd, adds `labuser` with a random password and the Lab's public key (passwordless sudo on Unix), writes a known file tree (`~/fixture` or `C:\fixture`, `marker.txt` says `lab-fixture <target>`), joins the tailnet as an ephemeral `tag:lab-target` node, registers with the Lab on `100.115.68.54:2001` and waits until the Lab says done, at most 90 minutes.
 
 Inputs: `run_id`, `token` (random per run, the Lab refuses calls without it), `targets` (comma list or `all`) and `lab_key`.
 

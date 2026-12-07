@@ -25,7 +25,7 @@ body() {
     --arg job "${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}" \
     "{run:\$run, token:\$token, target:\$target, os:\$os, arch:\$arch,
       shell:\$shell, port:(\$port|tonumber), user:\"labuser\",
-      password:\$password, tree:\$tree, sudo:\"password\", runner:\$runner, job:\$job}"
+      password:\$password, tree:\$tree, sudo:\"nopasswd\", runner:\$runner, job:\$job}"
 }
 post() {
   curl -sS --max-time 20 -H 'content-type: application/json' --data @- "$LAB_URL/$1"

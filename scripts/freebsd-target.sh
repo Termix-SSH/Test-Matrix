@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs as root inside the FreeBSD VM: labuser (wheel, sh) with password and
+# Runs as root inside the FreeBSD VM: labuser (wheel, sh, sudo) with password and
 # key login, the known file tree in ~/fixture, sshd with passwords on.
 # Env: TARGET, LAB_KEY, LAB_PASSWORD.
 set -eu
@@ -19,9 +19,9 @@ chown -R "$user:$user" "$home/fixture" "$home/.ssh"
 chmod 700 "$home/.ssh"
 chmod 600 "$home/.ssh/authorized_keys"
 
-# sudo asks for the password, like the Debian baseline user.
+# Passwordless sudo, like the Lab's Debian baseline user.
 if pkg install -y sudo >/dev/null 2>&1; then
-  echo '%wheel ALL=(ALL:ALL) ALL' >/usr/local/etc/sudoers.d/wheel
+  echo "$user ALL=(ALL:ALL) NOPASSWD: ALL" >/usr/local/etc/sudoers.d/labuser
 fi
 
 sed -i '' -e '/^PasswordAuthentication/d' -e '/^KbdInteractiveAuthentication/d' /etc/ssh/sshd_config

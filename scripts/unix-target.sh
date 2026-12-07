@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Linux or macOS runner: start sshd with password and key login, add labuser
-# (admin, sudo asks for the password) and the known file tree in ~/fixture.
+# (admin, passwordless sudo like the Lab's Debian baseline) and the known file
+# tree in ~/fixture.
 # Env: TARGET, LAB_KEY, LAB_PASSWORD.
 set -euo pipefail
 : "${TARGET:?}" "${LAB_KEY:?}" "${LAB_PASSWORD:?}"
@@ -29,6 +30,9 @@ else
   sudo systemctl enable ssh >/dev/null 2>&1 || true
   sudo systemctl restart ssh
 fi
+
+echo "$user ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/90-labuser >/dev/null
+sudo chmod 440 /etc/sudoers.d/90-labuser
 
 tree=$(mktemp -d)
 mkdir -p "$tree/nested/a/b" "$tree/empty-dir" "$tree/drop"
