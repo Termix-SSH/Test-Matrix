@@ -4,7 +4,7 @@
 
 <h1>Termix Test-Matrix</h1>
 
-<p>Short lived test machines on GitHub runners for the Termix Lab</p>
+<p>Test machines for Termix on Windows, macOS, ARM and FreeBSD</p>
 
 <p>
   <img src="https://img.shields.io/github/stars/Termix-SSH/Test-Matrix?style=flat&label=Stars&color=F39044&labelColor=1a1a1a" />
@@ -19,39 +19,27 @@
 
 ## Overview
 
-The [Termix Lab](https://github.com/Termix-SSH/Lab) runs on a Linux box (argus). This repo turns GitHub runners into short lived SSH hosts so it can also test Termix against Windows, macOS, ARM and FreeBSD. The Lab starts these workflows itself, nothing here runs on push.
+This repo spins up short lived test machines on GitHub runners so [Termix](https://github.com/Termix-SSH/Termix) gets tested against more than just Linux. Each one is a fresh SSH host that only lives for one test run. Nothing here runs on push, the Termix test lab starts it when it needs a machine.
 
 <br />
 
-## Targets
+## Platforms
 
-`targets.yml` sets up these hosts:
-
-| Target | Runner | Shell |
+| Machine | Runs on | Shell |
 | --- | --- | --- |
-| windows-pwsh | windows-2025 | Windows PowerShell (OpenSSH DefaultShell) |
-| windows-cmd | windows-2025 | cmd |
-| windows-arm | windows-11-arm | Windows PowerShell |
-| macos-arm | macos-latest | zsh |
-| macos-intel | macos-26-intel | zsh |
-| linux-arm | ubuntu-24.04-arm | bash |
-| freebsd | FreeBSD 15.1 VM on ubuntu-24.04 | sh, sshd on port 2222 |
-
-<br />
-
-## How it works
-
-Each job starts sshd and adds `labuser` with a random password and the Lab's public key (with passwordless sudo on Unix). It writes a known file tree (`~/fixture` or `C:\fixture`, where `marker.txt` says `lab-fixture <target>`), joins the tailnet as an ephemeral `tag:lab-target` node, registers with the Lab on `100.115.68.54:2001` and waits until the Lab says it's done, for 90 minutes at most.
-
-Inputs: `run_id`, `token` (random per run, the Lab refuses calls without it), `targets` (a comma list or `all`) and `lab_key`.
-
-Secrets: `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` in the `lab-targets` environment (main only). The OAuth client needs Auth Keys write and Devices Core write with tag `tag:lab-target`.
+| windows-pwsh | Windows Server 2025 | PowerShell |
+| windows-cmd | Windows Server 2025 | cmd |
+| windows-arm | Windows 11 ARM | PowerShell |
+| macos-arm | macOS on Apple Silicon | zsh |
+| macos-intel | macOS on Intel | zsh |
+| linux-arm | Ubuntu 24.04 ARM | bash |
+| freebsd | FreeBSD 15.1 | sh |
 
 <br />
 
 ## Support
 
-This repo is only used by the Termix Lab. Bugs or ideas for Termix go in the [Termix repo](https://github.com/Termix-SSH/Termix/issues/new/choose).
+Found a bug in Termix on one of these platforms? Report bugs or ideas in the [Termix repo](https://github.com/Termix-SSH/Termix/issues/new/choose).
 
 Questions? Join the [Discord](https://discord.gg/jVQGdvHDrf) server.
 
